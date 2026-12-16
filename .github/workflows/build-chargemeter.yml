@@ -1,0 +1,61 @@
+name: 编译充电功率检测 IPA (巨魔可用)
+
+on:
+  workflow_dispatch:
+  push:
+    branches: [ main, master ]
+
+jobs:
+  build-chargemeter:
+    runs-on: macos-latest
+    steps:
+      - name: 拉取代码
+        uses: actions/checkout@v4
+
+      - name: 安装 XcodeGen
+        run: brew install xcodegen
+
+      - name: 生成工程
+        working-directory: ChargeMeter
+        run: xcodegen generate --spec project.yml
+
+      - name: 编译（不签名，签名在下一步统一做）
+        working-directory: ChargeMeter
+        run: |
+          xcodebuild clean archive \
+            -project ChargeMeter.xcodeproj \
+            -scheme ChargeMeter \
+            -configuration Release \
+            -destination 'generic/platform=iOS' \
+            -archivePath "$PWD/build/ChargeMeter.xcarchive" \
+            CODE_SIGNING_ALLOWED=NO \
+            CLANG_ENABLE_MODULES=NO \
+            OTHER_LDFLAGS='-framework Foundation -framework UIKit -framework IOKit'
+
+      - name: 打包 + ad-hoc 签名（带 IOKit 私有权限 entitlements）
+        working-directory: ChargeMeter
+        run: |
+          mkdir -p build/Payload
+          APP=$(find "$PWD/build/ChargeMeter.xcarchive/Products/Applications" -maxdepth 1 -name "*.app" -print -quit)
+          echo "找到 App: $APP"
+          cp -R "$APP" build/Payload/
+          APPNAME=$(basename "$APP")
+          codesign --force --deep --sign - --timestamp=none \
+            --entitlements ChargeMeter/ChargeMeter.entitlements \
+            "build/Payload/$APPNAME"
+          echo "=== 签名验证 ==="
+          codesign -dv "build/Payload/$APPNAME" 2>&1 | head -20 || true
+          echo "=== 嵌入的 entitlements ==="
+          codesign -d --entitlements :- "build/Payload/$APPNAME" 2>/dev/null || echo "(无法读取 entitlements)"
+          cd build
+          zip -qry ChargeMeter.ipa Payload
+          echo "IPA 大小："
+          ls -lh ChargeMeter.ipa
+
+      - name: 上传 IPA
+        uses: actions/upload-artifact@v4
+        with:
+          name: ChargeMeter-IPA
+          path: ChargeMeter/build/ChargeMeter.ipa
+          if-no-files-found: error
+          retention-days: 30
