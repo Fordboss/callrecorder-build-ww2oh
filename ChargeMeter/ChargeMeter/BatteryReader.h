@@ -26,5 +26,8 @@
 @property(nonatomic) BOOL ok;                  // 是否读到电池服务
 @property(nonatomic, copy) NSString *diag;     // 诊断文本（每个键的读取结果）
 
+@end
+
+@interface BatteryReader : NSObject
 + (BatterySnapshot *)read;
 @end
