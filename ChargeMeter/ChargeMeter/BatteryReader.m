@@ -35,7 +35,7 @@ static NSString *StrFromDict(CFDictionaryRef d, CFStringRef key) {
 @implementation BatterySnapshot
 @end
 
-@implementation BatteryReader
+@implementation BatteryReader : NSObject
 
 + (BatterySnapshot *)read {
     BatterySnapshot *s = [BatterySnapshot new];
@@ -45,13 +45,15 @@ static NSString *StrFromDict(CFDictionaryRef d, CFStringRef key) {
     [diag appendString:@"=== 充电功率检测 诊断 ===\n"];
 
     // 1) 找 AppleSmartBattery 服务
+    // iOS 上 kIOMasterPortDefault 标记为 unavailable，用 0（MACH_PORT_NULL，等价）代替
+    mach_port_t masterPort = 0;
     io_service_t battery = IOServiceGetMatchingService(
-        kIOMasterPortDefault,
+        masterPort,
         IOServiceMatching("AppleSmartBattery"));
     // 部分机型服务名不同，兜底
     if (!battery) {
         battery = IOServiceGetMatchingService(
-            kIOMasterPortDefault,
+            masterPort,
             IOServiceMatching("IOAppleSmartBattery"));
         [diag appendString:@"主键 AppleSmartBattery 未命中，尝试 IOAppleSmartBattery\n"];
     }
