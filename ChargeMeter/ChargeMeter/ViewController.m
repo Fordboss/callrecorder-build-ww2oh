@@ -1,8 +1,6 @@
 #import "ViewController.h"
 #import "BatteryReader.h"
 #import <math.h>
-#import <Foundation/NSTimer.h>
-#import <Foundation/NSRunLoop.h>
 
 @interface ViewController ()
 @property(nonatomic, strong) UILabel *powerLabel;     // 大字功率
@@ -15,7 +13,7 @@
 @property(nonatomic, strong) UILabel *healthLabel;
 @property(nonatomic, strong) UILabel *adapterInfoLabel;
 @property(nonatomic, strong) UILabel *diagLabel;
-@property(nonatomic, strong) NSTimer *timer;
+@property(nonatomic) dispatch_source_t timer;
 @property(nonatomic) NSUInteger tick;
 @end
 
@@ -95,8 +93,21 @@
     [self.view addSubview:scroll];
 
     [self refresh];
-    self.timer = [NSTimer scheduledTimerWithTimeInterval:1.0 target:self selector:@selector(refresh) repeats:YES];
-    [[NSRunLoop mainRunLoop] addTimer:self.timer forMode:NSRunLoopCommonModes];
+    // 用 GCD dispatch_source 定时，彻底绕开 NSTimer（新版 SDK 模块关闭时类方法解析异常）
+    dispatch_queue_t q = dispatch_get_main_queue();
+    self.timer = dispatch_source_create(DISPATCH_SOURCE_TYPE_TIMER, 0, 0, q);
+    if (self.timer) {
+        dispatch_source_set_timer(self.timer,
+                                  dispatch_time(DISPATCH_TIME_NOW, 1.0 * NSEC_PER_SEC),
+                                  1.0 * NSEC_PER_SEC,
+                                  0.1 * NSEC_PER_SEC);
+        __weak typeof(self) weakSelf = self;
+        dispatch_source_set_event_handler(self.timer, ^{
+            __strong typeof(self) self = weakSelf;
+            if (self) [self refresh];
+        });
+        dispatch_resume(self.timer);
+    }
 }
 
 - (UILabel *)labelAtY:(CGFloat)y height:(CGFloat)h size:(CGFloat)size color:(UIColor *)color {
@@ -177,7 +188,10 @@
 }
 
 - (void)dealloc {
-    [self.timer invalidate];
+    if (self.timer) {
+        dispatch_source_cancel(self.timer);
+        self.timer = nil;
+    }
 }
 
 @end
