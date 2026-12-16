@@ -1,6 +1,8 @@
 #import "ViewController.h"
 #import "BatteryReader.h"
 #import <math.h>
+#import <Foundation/NSTimer.h>
+#import <Foundation/NSRunLoop.h>
 
 @interface ViewController ()
 @property(nonatomic, strong) UILabel *powerLabel;     // 大字功率
